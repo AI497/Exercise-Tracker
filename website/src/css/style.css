@@ -1,0 +1,649 @@
+
+/* General page setup */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    background-color: #eaf6ff;
+    color: #243b53;
+}
+
+.page-container {
+    width: 92%;
+    max-width: 1400px;
+    min-height: 100vh;
+    min-height: 100svh;
+    margin: 0 auto;
+
+    display: flex;
+    flex-direction: column;
+}
+
+
+/* Header */
+
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 0;
+    border-bottom: 1px solid #d1e5f5;
+    flex-shrink: 0;
+}
+
+.logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.logo h1 {
+    font-size: 21px;
+    color: #245b85;
+}
+
+.logo-icon {
+    background-color: #429bd6;
+    color: white;
+    width: 34px;
+    height: 34px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border-radius: 9px;
+    font-size: 23px;
+    font-weight: bold;
+}
+
+.header-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #607d94;
+    font-size: 13px;
+}
+
+.status-dot {
+    width: 8px;
+    height: 8px;
+    background-color: #9caebd;
+    border-radius: 50%;
+}
+
+.status-dot.active {
+    background-color: #35b779;
+}
+
+
+/* Main content */
+
+main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+
+/* Exercise heading */
+
+.exercise-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 16px 0;
+    flex-shrink: 0;
+}
+
+.eyebrow {
+    color: #429bd6;
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 1.5px;
+    margin-bottom: 5px;
+}
+
+.exercise-heading h2 {
+    font-size: 25px;
+    margin-bottom: 5px;
+}
+
+.exercise-description {
+    color: #71869a;
+    font-size: 13px;
+}
+
+.target-badge {
+    background-color: #d5edff;
+    color: #287bb3;
+    padding: 10px 15px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: bold;
+}
+
+
+/* Monitor layout */
+
+.monitor-layout {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 18px;
+}
+
+
+/* Camera section */
+
+.camera-section {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.camera-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+}
+
+.camera-header h3 {
+    font-size: 15px;
+}
+
+.camera-status {
+    font-size: 12px;
+    color: #8195a8;
+}
+
+.camera-display {
+    flex: 1;
+    min-height: 180px;
+    background-color: #cbddeb;
+    border: 2px solid #b9d3e7;
+    border-radius: 16px;
+    box-shadow: 0 6px 20px rgba(54, 105, 145, 0.10);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    transition: background-color 0.25s, border-color 0.25s;
+}
+
+.camera-placeholder {
+    text-align: center;
+    padding: 15px;
+}
+
+.camera-icon {
+    font-size: 38px;
+    margin-bottom: 10px;
+}
+
+.camera-placeholder h3 {
+    color: #426782;
+    font-size: 17px;
+    margin-bottom: 7px;
+}
+
+.camera-placeholder p {
+    color: #66839a;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+
+/* Active camera */
+
+.camera-display.active {
+    background-color: #243b53;
+    border-color: #429bd6;
+}
+
+.camera-active {
+    width: 100%;
+    height: 100%;
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: flex-end;
+}
+
+.camera-active[hidden] {
+    display: none;
+}
+
+
+/* Buttons */
+
+.session-button {
+    margin-top: 22px;
+    padding: 12px 28px;
+    background-color: #429bd6;
+    color: white;
+    border: none;
+    border-radius: 9px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.2s, transform 0.2s;
+}
+
+.session-button:hover {
+    background-color: #287bb3;
+    transform: translateY(-2px);
+}
+
+.stop-button {
+    padding: 9px 17px;
+    background-color: white;
+    color: #c44747;
+    border: none;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.stop-button:hover {
+    background-color: #ffe5e5;
+}
+
+
+/* Dashboard */
+
+.dashboard {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+}
+
+.dashboard-card {
+    background-color: white;
+    border: 1px solid #dceaf4;
+    border-radius: 12px;
+    padding: 18px;
+    box-shadow: 0 4px 15px rgba(54, 105, 145, 0.06);
+}
+
+.card-label {
+    color: #8298aa;
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    margin-bottom: 9px;
+}
+
+.card-value {
+    font-size: 27px;
+    font-weight: bold;
+    color: #286f9f;
+}
+
+.card-unit {
+    font-size: 13px;
+    font-weight: normal;
+    color: #8298aa;
+}
+
+.card-description {
+    color: #8298aa;
+    font-size: 11px;
+    margin-top: 5px;
+}
+
+.feedback-card h3 {
+    font-size: 16px;
+    color: #286f9f;
+}
+
+
+/* Arm repetition counters */
+
+.repetition-card {
+    flex: 1;
+}
+
+.arm-repetition-container {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.arm-repetition {
+    background-color: #f1f8fd;
+    border: 1px solid #dceaf4;
+    border-radius: 9px;
+    padding: 12px;
+    transition: background-color 0.25s, border-color 0.25s;
+}
+
+.arm-label {
+    color: #8298aa;
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 0.7px;
+    margin-bottom: 7px;
+}
+
+.arm-value {
+    font-size: 25px;
+    font-weight: bold;
+    color: #286f9f;
+}
+
+.arm-status {
+    color: #8298aa;
+    font-size: 10px;
+    margin-top: 5px;
+}
+
+
+/* Green completion state */
+
+.arm-repetition.completed {
+    background-color: #e6f8ee;
+    border-color: #65c994;
+}
+
+.arm-repetition.completed .arm-value {
+    color: #20965b;
+}
+
+.arm-repetition.completed .arm-label,
+.arm-repetition.completed .arm-status {
+    color: #278653;
+}
+
+
+/* Break timer */
+
+.break-timer {
+    margin-top: 18px;
+    padding: 18px;
+    background-color: #f1f8fd;
+    border: 1px solid #dceaf4;
+    border-radius: 10px;
+    text-align: center;
+}
+
+.break-timer[hidden] {
+    display: none;
+}
+
+.break-label {
+    color: #8298aa;
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 1.2px;
+    margin-bottom: 6px;
+}
+
+.timer-value {
+    color: #286f9f;
+    font-size: 36px;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+}
+
+.break-description {
+    color: #8298aa;
+    font-size: 11px;
+    margin-top: 5px;
+}
+
+
+/* WORKOUT COMPLETION BANNER */
+
+.completion-banner {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+
+    margin-top: 16px;
+    padding: 22px 25px;
+
+    background-color: #e6f8ee;
+    border: 1px solid #a6dfbf;
+    border-radius: 14px;
+
+    box-shadow: 0 5px 18px rgba(42, 145, 91, 0.08);
+
+    animation: completionAppear 0.5s ease-out;
+}
+
+.completion-banner[hidden] {
+    display: none;
+}
+
+.completion-icon {
+    width: 52px;
+    height: 52px;
+    flex-shrink: 0;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    background-color: #35b779;
+    color: white;
+
+    border-radius: 50%;
+
+    font-size: 28px;
+    font-weight: bold;
+}
+
+.completion-content {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.completion-eyebrow {
+    color: #278653;
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 1.3px;
+}
+
+.completion-content h2 {
+    color: #18794e;
+    font-size: 21px;
+}
+
+.completion-content p {
+    color: #4b8064;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.completion-content .completion-results {
+    margin-top: 3px;
+}
+
+.completion-content .completion-rest {
+    color: #18794e;
+    font-weight: bold;
+    margin-top: 3px;
+}
+
+@keyframes completionAppear {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+
+/* Footer */
+
+footer {
+    text-align: center;
+    padding: 12px 0;
+    color: #91a6b7;
+    font-size: 10px;
+    flex-shrink: 0;
+}
+
+
+/* Shorter laptop screens */
+
+@media (max-height: 750px) {
+
+    .header {
+        padding: 9px 0;
+    }
+
+    .exercise-heading {
+        margin: 10px 0;
+    }
+
+    .exercise-heading h2 {
+        font-size: 22px;
+    }
+
+    .dashboard {
+        gap: 8px;
+    }
+
+    .dashboard-card {
+        padding: 12px;
+    }
+
+    .card-value {
+        font-size: 23px;
+    }
+
+    .arm-repetition {
+        padding: 9px;
+    }
+
+    .arm-value {
+        font-size: 22px;
+    }
+
+    .break-timer {
+        margin-top: 10px;
+        padding: 10px;
+    }
+
+    .timer-value {
+        font-size: 30px;
+    }
+
+    .completion-banner {
+        margin-top: 10px;
+        padding: 14px 20px;
+    }
+
+    footer {
+        padding: 7px 0;
+    }
+}
+
+
+/* Narrow screens */
+
+@media (max-width: 750px) {
+
+    .page-container {
+        width: 94%;
+        height: auto;
+        min-height: 100svh;
+    }
+
+    main {
+        flex: initial;
+    }
+
+    .exercise-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .monitor-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .camera-display {
+        height: 300px;
+        flex: initial;
+    }
+
+    .dashboard {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .feedback-card,
+    .repetition-card {
+        grid-column: span 2;
+    }
+
+    .completion-banner {
+        align-items: flex-start;
+        padding: 18px;
+    }
+}
+
+/* ==========================================
+   CAMERA FRAME STATUS
+========================================== */
+
+#camera-display {
+    transition:
+        border-color 0.3s ease,
+        box-shadow 0.3s ease,
+        background-color 0.3s ease;
+}
+
+/* Person is outside the frame */
+
+#camera-display.frame-out {
+    border: 3px solid #ef4444;
+
+    background-color: #fecaca !important;
+
+    box-shadow:
+        0 0 0 4px rgba(239, 68, 68, 0.15),
+        0 0 25px rgba(239, 68, 68, 0.25);
+}
+
+/* Person is correctly positioned */
+
+#camera-display.frame-in {
+    border: 3px solid #22c55e;
+
+    background-color: #bbf7d0 !important;
+
+    box-shadow:
+        0 0 0 4px rgba(34, 197, 94, 0.15),
+        0 0 25px rgba(34, 197, 94, 0.25);
+}
+
+/* Fade the green highlight */
+
+#camera-display.frame-fade {
+    border-color: rgba(34, 197, 94, 0.25);
+
+    background-color: #eeeaf2 !important;
+
+    box-shadow:
+        0 0 0 4px rgba(34, 197, 94, 0.03),
+        0 0 10px rgba(34, 197, 94, 0.05);
+}

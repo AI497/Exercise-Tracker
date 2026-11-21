@@ -60,3 +60,26 @@ def jointAngle2D(vector_a, vector_b):
     thetaDeg = math.degrees(thetaRad)
 
     return thetaDeg
+
+
+
+def jointAngle3D(vector_a, vector_b):
+
+    dot_product = (
+        vector_a.x * vector_b.x +
+        vector_a.y * vector_b.y +
+        vector_a.z * vector_b.z
+    )
+
+    magnitude_a = (vector_a.x**2 + vector_a.y**2 + vector_a.z**2)**0.5
+    magnitude_b = (vector_b.x**2 + vector_b.y**2 + vector_b.z**2)**0.5
+
+    cosine = dot_product / (magnitude_a * magnitude_b)
+
+    cosine = max(-1, min(1, cosine))
+
+    angle = math.degrees(math.acos(cosine))
+
+    return angle
+
+

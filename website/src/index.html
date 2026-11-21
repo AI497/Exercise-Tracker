@@ -1,0 +1,290 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Exercise Tracker</title>
+
+    <link rel="stylesheet" href="src/css/style.css">
+    <script src="src/js/script.js" defer></script>
+</head>
+
+<body>
+
+    <div class="page-container">
+
+        <header class="header">
+
+            <div class="logo">
+                <span class="logo-icon">+</span>
+                <h1>Exercise Tracker</h1>
+            </div>
+
+            <div class="header-status">
+                <span class="status-dot" id="status-dot"></span>
+                <span id="session-status">Session not started</span>
+            </div>
+
+        </header>
+
+        <main>
+
+            <section class="exercise-heading">
+
+                <div>
+                    <p class="eyebrow">TODAY'S EXERCISE</p>
+
+                    <h2>Dumbbell Curls</h2>
+
+                    <p class="exercise-description">
+                        Complete 3 sets of 9 repetitions per arm.
+                    </p>
+                </div>
+
+                <div class="target-badge">
+                    3 Sets × 9 Reps
+                </div>
+
+            </section>
+
+            <div class="monitor-layout">
+
+                <!-- LEFT: Camera -->
+                <section class="camera-section">
+
+                    <div class="camera-header">
+
+                        <h3>Live Camera</h3>
+
+                        <span class="camera-status" id="camera-status">
+                            Not connected
+                        </span>
+
+                    </div>
+
+                    <div class="camera-display" id="camera-display">
+
+                        <div class="camera-placeholder" id="camera-placeholder">
+
+                            <div class="camera-icon">📷</div>
+
+                            <h3>Camera feed will appear here</h3>
+
+                            <p>
+                                Position yourself in front of the camera
+                                when your session begins.
+                            </p>
+
+                            <button id="start-button" class="session-button">
+                                Start Session
+                            </button>
+
+                        </div>
+
+                        <div class="camera-active" id="camera-active" hidden
+                             style="position: relative;">
+
+                            <img
+                                id="camera-feed"
+                                alt="Live MediaPipe camera feed"
+                                style="
+                                    position: absolute;
+                                    inset: 0;
+                                    width: 100%;
+                                    height: 100%;
+                                    object-fit: contain;
+                                "
+                            >
+
+                            <div style="
+                                position: relative;
+                                z-index: 2;
+                                display: flex;
+                                gap: 10px;
+                                flex-wrap: wrap;
+                                padding: 10px;
+                            ">
+
+                                <button id="stop-button" class="stop-button">
+                                    Stop Session
+                                </button>
+
+                                <button id="export-button" class="session-button">
+                                    Export Review
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </section>
+
+                <!-- RIGHT: Dashboard -->
+                <section class="dashboard">
+
+                    <!-- Feedback -->
+                    <div class="dashboard-card feedback-card">
+
+                        <p class="card-label">
+                            CURRENT FEEDBACK
+                        </p>
+
+                        <h3 id="feedback">
+                            Waiting for session...
+                        </h3>
+
+                        <p class="card-description">
+                            Exercise guidance will appear here.
+                        </p>
+
+                    </div>
+
+                    <!-- Current set -->
+                    <div class="dashboard-card">
+
+                        <p class="card-label">
+                            CURRENT SET
+                        </p>
+
+                        <div class="card-value">
+
+                            <span id="current-set">0</span>
+
+                            <span class="card-unit">/ 3</span>
+
+                        </div>
+
+                        <p class="card-description">
+                            Sets completed
+                        </p>
+
+                    </div>
+
+                    <!-- Arm repetition counters -->
+                    <div class="dashboard-card repetition-card">
+
+                        <p class="card-label">
+                            REPETITIONS
+                        </p>
+
+                        <div class="arm-repetition-container">
+
+                            <div class="arm-repetition" id="right-arm-card">
+
+                                <p class="arm-label">RIGHT ARM</p>
+
+                                <div class="arm-value">
+                                    <span id="right-reps">0</span>
+                                    <span class="card-unit">/ 9</span>
+                                </div>
+
+                                <p class="arm-status" id="right-arm-status">
+                                    In progress
+                                </p>
+
+                            </div>
+
+                            <div class="arm-repetition" id="left-arm-card">
+
+                                <p class="arm-label">LEFT ARM</p>
+
+                                <div class="arm-value">
+                                    <span id="left-reps">0</span>
+                                    <span class="card-unit">/ 9</span>
+                                </div>
+
+                                <p class="arm-status" id="left-arm-status">
+                                    In progress
+                                </p>
+
+                            </div>
+
+                        </div>
+
+                        <!-- Break timer -->
+                        <div class="break-timer" id="break-timer" hidden>
+
+                            <p class="break-label">REST BREAK</p>
+
+                            <div class="timer-value" id="timer-value">
+                                01:30
+                            </div>
+
+                            <p class="break-description" id="break-description">
+                                Take a moment to rest.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    <!-- Heart rate -->
+                    <div class="dashboard-card">
+
+                        <p class="card-label">
+                            HEART RATE
+                        </p>
+
+                        <div class="card-value">
+
+                            <span id="heart-rate">--</span>
+
+                            <span class="card-unit">BPM</span>
+
+                        </div>
+
+                        <p class="card-description">
+                            Waiting for sensor
+                        </p>
+
+                    </div>
+
+                </section>
+
+            </div>
+
+            <!-- WORKOUT COMPLETION BANNER -->
+            <section class="completion-banner" id="completion-banner" hidden>
+
+                <div class="completion-icon">✓</div>
+
+                <div class="completion-content">
+
+                    <p class="completion-eyebrow">
+                        TODAY'S EXERCISE COMPLETED
+                    </p>
+
+                    <h2>Good job for today!</h2>
+
+                    <p>
+                        You've successfully completed all 3 sets of dumbbell curls.
+                    </p>
+
+                    <p class="completion-results">
+                        Your exercise results are ready to be shared with your
+                        healthcare provider.
+                    </p>
+
+                    <p class="completion-rest">
+                        Get some rest now!
+                    </p>
+
+                </div>
+
+            </section>
+
+        </main>
+
+        <footer>
+            Exercise Tracker · Rehabilitation Monitoring
+        </footer>
+
+    </div>
+
+</body>
+</html>
