@@ -1,5 +1,6 @@
 import os
 import cv2
+import csv
 import json
 import time
 import shutil
@@ -73,6 +74,10 @@ class SessionRecorder:
         self.heart_rate_samples = []
         self.previous_status = {}
         self.last_event_time = {}
+
+        # Clock time (time.time()) when each recorded stretch starts/stops,
+        # and where it starts in the video. Lines up heart data with the video.
+        self.segments = []
 
         self.lock = threading.Lock()
 
@@ -150,6 +155,12 @@ class SessionRecorder:
             self._active_accum = 0.0
             self._active_started = time.monotonic()
 
+            self.segments = [{
+                "clock_start": time.time(),
+                "clock_end": None,
+                "video_start": 0.0
+            }]
+
             self.recording = True
             self.paused = False
             self.finished = False
@@ -198,12 +209,20 @@ class SessionRecorder:
                     )
                     self._active_started = None
                 self.paused = True
+                if self.segments and self.segments[-1]["clock_end"] is None:
+                    self.segments[-1]["clock_end"] = time.time()
 
     def resume(self):
         with self.lock:
             if self.recording and not self.finished and self.paused:
                 self._active_started = time.monotonic()
                 self.paused = False
+
+                self.segments.append({
+                    "clock_start": time.time(),
+                    "clock_end": None,
+                    "video_start": round(self.frame_count / self.fps, 3)
+                })
 
                 # Pause -> resume means the next set has started.
                 self.set_number += 1
@@ -236,15 +255,46 @@ class SessionRecorder:
 
                 self.previous_status[label] = status
 
-    def add_heart_rate_sample(self, bpm):
+    def add_heart_rate_sample(self, bpm, clock=None):
+        """Store one heart-rate reading (bpm may be None = no clean reading).
+
+        "time" is the position in the review video, so the readings line up
+        with it. "clock" is the computer's time (time.time()) when the
+        reading was made, to match the HeartSensor logs.
+        """
         with self.lock:
             if not self.recording or self.paused:
                 return
 
             self.heart_rate_samples.append({
-                "time": self.frame_count / self.fps,
+                "time": round(self.frame_count / self.fps, 3),
+                "clock": clock if clock is not None else time.time(),
+                "set": self.set_number,
                 "bpm": bpm
             })
+
+    def _write_heart_rate_csv(self, path, samples):
+        """Save the heart-rate readings next to the video. Returns the path,
+        or None if there were no readings (no sensor running)."""
+        if not samples:
+            return None
+
+        with open(path, "w", newline="", encoding="utf-8") as file:
+            writer = csv.writer(file)
+            writer.writerow(["video_time_s", "clock", "local_time", "set", "hr"])
+
+            for sample in samples:
+                local = datetime.fromtimestamp(sample["clock"]).strftime("%H:%M:%S")
+                bpm = sample["bpm"]
+                writer.writerow([
+                    f"{sample['time']:.3f}",
+                    f"{sample['clock']:.3f}",
+                    local,
+                    sample["set"],
+                    f"{bpm:.1f}" if bpm is not None else ""
+                ])
+
+        return path
 
     # ------------------------------------------------------------------
     # Finishing
@@ -278,12 +328,23 @@ class SessionRecorder:
             duration = frame_count / self.fps
             events = list(self.form_events)
             sets = list(self.set_marks)
+            heart_rate_samples = list(self.heart_rate_samples)
             width, height = self.width, self.height
+
+            if self.segments and self.segments[-1]["clock_end"] is None:
+                self.segments[-1]["clock_end"] = time.time()
+            segments = [dict(s) for s in self.segments]
 
             self.finished = True
 
         if frame_count <= 0 or not raw_path or not os.path.exists(raw_path):
             raise RuntimeError("The recording contains no video frames.")
+
+        # 0) Heart-rate readings: exercise_review_<time>_hr.csv
+        hr_path = self._write_heart_rate_csv(
+            final_path[:-4] + "_hr.csv",
+            heart_rate_samples
+        )
 
         # 1) Make the MP4 H.264 (browser-playable) with chapter markers.
         playable = self._finalize_video(
@@ -294,8 +355,18 @@ class SessionRecorder:
             duration
         )
 
+        # Heart-rate graphs from HeartSensor's liveHR recording. Optional:
+        # a problem here must never stop the review from being exported.
+        heart = None
+        try:
+            from heart_graph import build_heart_graph
+            heart = build_heart_graph(segments)
+        except Exception as error:
+            print("Heart graph skipped:", error)
+
         # 2) Interactive review page: video + clickable orange markers.
         self._create_html_report(
+            heart=heart,
             report_path=report_path,
             video_filename=os.path.basename(final_path),
             duration=duration,
@@ -308,7 +379,8 @@ class SessionRecorder:
 
         return {
             "video_path": final_path,
-            "report_path": report_path
+            "report_path": report_path,
+            "hr_path": hr_path
         }
 
     # ------------------------------------------------------------------
@@ -533,7 +605,8 @@ class SessionRecorder:
         height,
         events,
         sets,
-        playable
+        playable,
+        heart=None
     ):
         def as_json(value):
             return json.dumps(value).replace("</", "<\\/")
@@ -599,6 +672,16 @@ button:hover { filter: brightness(.97); }
 .issue-name { font-weight: 700; }
 .issue-meta { color: var(--muted); font-size: 13px; display: flex; gap: 14px; }
 .empty { color: var(--muted); padding: 18px; background: #f5f8fb; border-radius: 10px; }
+body.has-heart video { max-height: 38vh; }
+/* With the heart graphs the player card is too tall to stick to the top:
+   it would cover the form-issue list below it. */
+body.has-heart .player { position: static; }
+.heart { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.heart-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.heart-head h2 { font-size: 16px; }
+.chart-label { color: var(--muted); font-size: 12px; margin: 8px 0 3px; }
+.chart { display: block; width: 100%; height: 105px; cursor: pointer; }
+.heart-missing { margin-top: 12px; }
 @media (max-width: 650px) { .page { width: 94%; } .player { position: static; } }
 </style>
 </head>
@@ -640,6 +723,20 @@ button:hover { filter: brightness(.97); }
     <div class="section-heading" style="margin:6px 0 0">
         <span class="small" id="issue-count"></span>
         <div class="legend"><span class="legend-dot"></span> Form issue &mdash; click a dot to jump there</div>
+    </div>
+
+    <div class="heart" id="heart" hidden>
+        <div class="heart-head">
+            <h2>Heart rate</h2>
+            <span class="small" id="heart-summary"></span>
+        </div>
+        <div class="chart-label">Cleaned pulse signal &mdash; red dot = heartbeat, grey = low quality (ignored). 10 s window, centre line = now. Click to jump.</div>
+        <canvas class="chart" id="pulse-chart"></canvas>
+        <div class="chart-label">Heart rate (bpm) &mdash; dashed line = overall for the session</div>
+        <canvas class="chart" id="hr-chart"></canvas>
+    </div>
+    <div class="small heart-missing" id="heart-missing" hidden>
+        No heart-rate graph for this session (liveHR.py wasn't running, or the sensor gave no clean signal).
     </div>
 </section>
 
@@ -731,8 +828,194 @@ timeline.addEventListener("pointermove", (e) => { if (dragging) seekFromPointer(
 timeline.addEventListener("pointerup", () => { dragging = false; });
 timeline.addEventListener("pointercancel", () => { dragging = false; });
 
+// ---------------- Heart-rate graphs (10 s window following the video) ----------------
+const heart = __HEART__;
+const WINDOW = 10;
+const CHART_PAD = { left: 42, right: 10, top: 8, bottom: 18 };
+const pulseChart = $("pulse-chart");
+const hrChart = $("hr-chart");
+
+if (heart) {
+    $("heart").hidden = false;
+    document.body.classList.add("has-heart");
+    $("heart-summary").textContent =
+        (heart.overall_hr ? "Overall " + Math.round(heart.overall_hr) + " bpm · " : "") +
+        heart.beats.filter((b) => b[2]).length + " clean beats · sensor file " + heart.source;
+} else {
+    $("heart-missing").hidden = false;
+}
+
+// First index whose time is >= t (rows are sorted by time).
+function lowerBound(rows, t) {
+    let lo = 0, hi = rows.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (rows[mid][0] < t) lo = mid + 1; else hi = mid; }
+    return lo;
+}
+
+function prepareCanvas(canvas) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const plot = { x: CHART_PAD.left, y: CHART_PAD.top, w: w - CHART_PAD.left - CHART_PAD.right, h: h - CHART_PAD.top - CHART_PAD.bottom };
+    return { ctx, plot };
+}
+
+function drawFrame(ctx, plot, start, yRange, yLabels) {
+    const xOf = (t) => plot.x + ((t - start) / WINDOW) * plot.w;
+    const yOf = (v) => plot.y + plot.h - ((v - yRange[0]) / (yRange[1] - yRange[0])) * plot.h;
+
+    ctx.fillStyle = "#f7fafc"; ctx.fillRect(plot.x, plot.y, plot.w, plot.h);
+
+    // Outside the video (before 0:00 / after the end)
+    ctx.fillStyle = "#e9eff4";
+    if (start < 0) ctx.fillRect(plot.x, plot.y, Math.min(xOf(0), plot.x + plot.w) - plot.x, plot.h);
+    if (start + WINDOW > duration) { const x = Math.max(xOf(duration), plot.x); ctx.fillRect(x, plot.y, plot.x + plot.w - x, plot.h); }
+
+    // Second grid lines, time labels every 2 s
+    ctx.font = "10px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    for (let s = Math.ceil(start); s <= start + WINDOW; s++) {
+        const x = xOf(s);
+        ctx.strokeStyle = "#e3ebf1"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x, plot.y); ctx.lineTo(x, plot.y + plot.h); ctx.stroke();
+        if (s % 2 === 0 && s >= 0 && s <= duration) { ctx.fillStyle = "#8a9aab"; ctx.fillText(fmt(s), x, plot.y + plot.h + 4); }
+    }
+
+    // Set boundaries
+    sets.forEach((s) => {
+        if (s.time <= 0 || s.time < start || s.time > start + WINDOW) return;
+        const x = xOf(s.time);
+        ctx.strokeStyle = "#9db3c4"; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(x, plot.y); ctx.lineTo(x, plot.y + plot.h); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#718397"; ctx.textAlign = "left"; ctx.fillText("Set " + s.set, x + 3, plot.y + 2);
+    });
+
+    // Y labels
+    ctx.fillStyle = "#8a9aab"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    yLabels.forEach((v) => ctx.fillText(String(v), plot.x - 5, yOf(v)));
+
+    return { xOf, yOf };
+}
+
+function drawPlayhead(ctx, plot) {
+    const x = plot.x + plot.w / 2;
+    ctx.strokeStyle = "#244f70"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, plot.y); ctx.lineTo(x, plot.y + plot.h); ctx.stroke();
+}
+
+function drawPulse(start) {
+    const { ctx, plot } = prepareCanvas(pulseChart);
+    const { xOf, yOf } = drawFrame(ctx, plot, start, heart.pulse_range, []);
+    const end = start + WINDOW;
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(plot.x, plot.y, plot.w, plot.h); ctx.clip();
+
+    heart.pulse.forEach((seg) => {
+        const i0 = Math.max(0, lowerBound(seg, start) - 1);
+        const i1 = Math.min(seg.length, lowerBound(seg, end) + 1);
+        if (i1 <= i0) return;
+
+        // Low-quality stretches, shaded grey
+        ctx.fillStyle = "rgba(113, 131, 151, 0.2)";
+        let runStart = null;
+        for (let i = i0; i < i1; i++) {
+            if (seg[i][2] && runStart === null) runStart = seg[i][0];
+            if ((!seg[i][2] || i === i1 - 1) && runStart !== null) {
+                const x0 = xOf(runStart);
+                ctx.fillRect(x0, plot.y, Math.max(1, xOf(seg[i][0]) - x0), plot.h);
+                runStart = null;
+            }
+        }
+
+        // Signal
+        ctx.strokeStyle = "#398bc5"; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let i = i0; i < i1; i++) {
+            const x = xOf(seg[i][0]), y = yOf(seg[i][1]);
+            if (i === i0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+    });
+
+    // Heartbeats: red dot = used, grey x = ignored
+    const b0 = lowerBound(heart.beats, start), b1 = lowerBound(heart.beats, end);
+    for (let i = b0; i < b1; i++) {
+        const [t, v, good] = heart.beats[i];
+        const x = xOf(t), y = yOf(v);
+        if (good) {
+            ctx.fillStyle = "#d64545"; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill();
+        } else {
+            ctx.strokeStyle = "#8a9aab"; ctx.lineWidth = 1.5; ctx.beginPath();
+            ctx.moveTo(x - 3, y - 3); ctx.lineTo(x + 3, y + 3); ctx.moveTo(x + 3, y - 3); ctx.lineTo(x - 3, y + 3); ctx.stroke();
+        }
+    }
+    ctx.restore();
+    drawPlayhead(ctx, plot);
+}
+
+function drawHeartRate(start) {
+    const { ctx, plot } = prepareCanvas(hrChart);
+    const [lo, hi] = heart.hr_range;
+    const step = hi - lo > 60 ? 20 : 10;
+    const labels = [];
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) labels.push(v);
+    const { xOf, yOf } = drawFrame(ctx, plot, start, heart.hr_range, labels);
+    const end = start + WINDOW;
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(plot.x, plot.y, plot.w, plot.h); ctx.clip();
+
+    if (heart.overall_hr) {
+        ctx.strokeStyle = "rgba(214, 69, 69, 0.6)"; ctx.lineWidth = 1; ctx.setLineDash([6, 4]);
+        const y = yOf(heart.overall_hr);
+        ctx.beginPath(); ctx.moveTo(plot.x, y); ctx.lineTo(plot.x + plot.w, y); ctx.stroke();
+        ctx.setLineDash([]);
+    }
+
+    const i0 = Math.max(0, lowerBound(heart.hr, start) - 1);
+    const i1 = Math.min(heart.hr.length, lowerBound(heart.hr, end) + 1);
+
+    // Line between beats, broken across gaps (breaks, ignored stretches)
+    ctx.strokeStyle = "#d64545"; ctx.lineWidth = 1.5; ctx.beginPath();
+    for (let i = i0; i < i1; i++) {
+        const x = xOf(heart.hr[i][0]), y = yOf(heart.hr[i][1]);
+        if (i === i0 || heart.hr[i][0] - heart.hr[i - 1][0] > 3) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.fillStyle = "#d64545";
+    for (let i = i0; i < i1; i++) {
+        ctx.beginPath(); ctx.arc(xOf(heart.hr[i][0]), yOf(heart.hr[i][1]), 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    drawPlayhead(ctx, plot);
+}
+
+function drawHeart(t) {
+    if (!heart) return;
+    const start = t - WINDOW / 2;
+    drawPulse(start);
+    drawHeartRate(start);
+}
+
+[pulseChart, hrChart].forEach((canvas) => {
+    canvas.addEventListener("click", (e) => {
+        const r = canvas.getBoundingClientRect();
+        const plotW = r.width - CHART_PAD.left - CHART_PAD.right;
+        const start = (video.currentTime || 0) - WINDOW / 2;
+        seek(start + ((e.clientX - r.left - CHART_PAD.left) / plotW) * WINDOW);
+    });
+});
+window.addEventListener("resize", () => drawHeart(video.currentTime || 0));
+
 function updateUI() {
     const t = video.currentTime || 0;
+    drawHeart(t);
     const r = ratioOf(t);
     progress.style.width = r * 100 + "%";
     playhead.style.left = r * 100 + "%";
@@ -794,6 +1077,7 @@ updateUI();
         html = html.replace("__EVENTS__", as_json(events))
         html = html.replace("__SETS__", as_json(sets))
         html = html.replace("__PLAYABLE__", "true" if playable else "false")
+        html = html.replace("__HEART__", as_json(heart))
 
         with open(report_path, "w", encoding="utf-8") as file:
             file.write(html)

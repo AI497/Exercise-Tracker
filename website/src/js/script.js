@@ -33,6 +33,11 @@ const breakDescription = document.getElementById("break-description");
 
 const completionBanner = document.getElementById("completion-banner");
 
+const reviewLink = document.getElementById("review-link");
+
+const heartRate = document.getElementById("heart-rate");
+const heartRateStatus = document.getElementById("heart-rate-status");
+
 const BACKEND_URL = "http://127.0.0.1:5000";
 
 const TOTAL_SETS = 3;
@@ -492,13 +497,9 @@ async function exportReview(isFullWorkout = false) {
         stopButton.disabled = true;
         exportButton.disabled = true;
 
-        console.log("Saved video:", data.path);
-
-        alert(
-            "Your review video has been exported!\n\n" +
-            "File: " + data.filename + "\n\n" +
-            "Location: reports folder"
-        );
+        // Button to open the review page (served by the Python server).
+        reviewLink.href = data.report_url;
+        reviewLink.hidden = false;
 
     }
 
@@ -629,6 +630,8 @@ async function updateFeedback() {
 
         updateRepCounters(data);
 
+        updateHeartRate(data.heart_rate, data.sensor_status);
+
 
         if (
             data.frame_check_active &&
@@ -667,6 +670,31 @@ async function updateFeedback() {
 
 
 // ==========================================
+// HEART RATE (from HeartSensor/liveHR.py)
+// ==========================================
+
+const SENSOR_MESSAGES = {
+    off: "Sensor off",
+    starting: "Starting heart sensor...",
+    searching: "Searching for sensor (Bluetooth)...",
+    no_data: "Connected, but no data: check the sensor wiring",
+    no_finger: "Connected: place your finger on the sensor",
+    unclear: "Reading... keep your finger still",
+    live: "Live from sensor"
+};
+
+function updateHeartRate(bpm, status) {
+
+    heartRate.textContent =
+        typeof bpm === "number" ? Math.round(bpm) : "--";
+
+    heartRateStatus.textContent =
+        SENSOR_MESSAGES[status] || "Waiting for sensor";
+
+}
+
+
+// ==========================================
 // START CHECKING FOR FEEDBACK
 // ==========================================
 
@@ -697,6 +725,10 @@ function stopFeedbackUpdates() {
         feedbackInterval = null;
 
     }
+
+    // The server stops the heart sensor whenever polling stops
+    // (stop, export, failed start).
+    updateHeartRate(null, "off");
 
 }
 
@@ -735,6 +767,7 @@ async function startSession() {
     exportingReview = false;
 
     completionBanner.hidden = true;
+    reviewLink.hidden = true;
 
     exportButton.disabled = false;
     stopButton.disabled = false;
@@ -903,6 +936,7 @@ async function stopSession() {
     exportingReview = false;
 
     completionBanner.hidden = true;
+    reviewLink.hidden = true;
 
     exportButton.disabled = false;
     stopButton.disabled = false;
