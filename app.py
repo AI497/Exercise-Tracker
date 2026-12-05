@@ -1,5 +1,11 @@
 import os
+import sys
 import cv2
+import json
+import atexit
+import signal
+import socket
+import subprocess
 import mediapipe as mp
 import time
 import threading
@@ -18,7 +24,7 @@ from exercise_detection import (
 from report_generator import SessionRecorder
 
 
-# --------------------------------------------------
+# -----------------------------------------------
 # FLASK SETUP
 # --------------------------------------------------
 
@@ -89,6 +95,184 @@ VISIBILITY_THRESHOLD = 0.5
 # Keep person away from edges of frame.
 FRAME_MARGIN = 0.05
 
+# Which camera to open. Set the CAMERA_INDEX environment variable to pick
+# a different one (e.g. 1 for a second camera). Defaults to 0.
+CAMERA_INDEX = int(os.environ.get("CAMERA_INDEX", "1"))
+
+
+# --------------------------------------------------
+# HEART RATE (heartsensor/liveHR.py)
+# --------------------------------------------------
+#
+# liveHR.py connects to the ESP32 over Bluetooth. This server starts it when
+# a session starts and stops it when the session stops or is exported.
+# It sends one message per second over UDP to this computer:
+#     {"clock": 1764000000.123, "hr": 87.2, "status": "live"}
+#     (hr is null = no clean reading; status: searching, no_data,
+#      no_finger, unclear, live)
+
+HR_UDP_PORT = 5005
+
+LIVEHR_SCRIPT = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "heartsensor",
+    "liveHR.py"
+)
+
+# Show "--" if no reading has arrived for this long (sensor stopped).
+HR_STALE_SECONDS = 5
+
+# Forget liveHR's status after this long without a message. Longer than the
+# heart rate one, because "searching" is only sent every ~10 s.
+STATUS_STALE_SECONDS = 15
+
+hr_lock = threading.Lock()
+latest_hr = None
+latest_hr_received = 0.0
+latest_sensor_status = None
+latest_status_received = 0.0
+
+livehr_process = None
+
+
+def start_livehr():
+    """Start liveHR.py in the background, unless it's already running."""
+
+    global livehr_process
+
+    if livehr_process is not None and livehr_process.poll() is None:
+        return  # we already started it
+
+    with hr_lock:
+        recently_heard = time.time() - latest_status_received < STATUS_STALE_SECONDS
+    if recently_heard:
+        print("Heart rate: liveHR.py is already running (started by hand), using that.")
+        return
+
+    # Own process group on Windows, so it can be sent Ctrl+Break to stop
+    # cleanly without also stopping this server.
+    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+
+    try:
+        livehr_process = subprocess.Popen(
+            [sys.executable, LIVEHR_SCRIPT],
+            cwd=os.path.dirname(LIVEHR_SCRIPT),
+            creationflags=flags
+        )
+        print("Heart rate: started liveHR.py")
+    except OSError as error:
+        livehr_process = None
+        print("Heart rate: could not start liveHR.py:", error)
+
+
+def stop_livehr():
+    """Stop liveHR.py (if this server started it) and wait for it to save."""
+
+    global livehr_process
+
+    process = livehr_process
+    livehr_process = None
+
+    if process is None or process.poll() is not None:
+        return
+
+    try:
+        if os.name == "nt":
+            process.send_signal(signal.CTRL_BREAK_EVENT)
+        else:
+            process.terminate()
+        process.wait(timeout=8)
+    except (OSError, subprocess.TimeoutExpired):
+        process.kill()
+
+    # Forget its last status, so the website shows "off" straight away.
+    global latest_sensor_status, latest_status_received
+    with hr_lock:
+        latest_sensor_status = None
+        latest_status_received = 0.0
+
+    print("Heart rate: stopped liveHR.py")
+
+
+atexit.register(stop_livehr)
+
+
+def heart_rate_listener():
+
+    global latest_hr, latest_hr_received
+    global latest_sensor_status, latest_status_received
+
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+    try:
+        udp.bind(("127.0.0.1", HR_UDP_PORT))
+    except OSError as error:
+        print(f"Heart rate: could not listen on UDP port {HR_UDP_PORT}: {error}")
+        return
+
+    print(f"Heart rate: listening for liveHR.py on UDP port {HR_UDP_PORT}")
+
+    while True:
+
+        try:
+            data, _ = udp.recvfrom(1024)
+            message = json.loads(data.decode())
+            hr = message.get("hr")
+            clock = float(message.get("clock", time.time()))
+            hr = float(hr) if hr is not None else None
+            status = message.get("status") or ("live" if hr else "unclear")
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue  # ignore anything that isn't a liveHR message
+
+        # Connected and reading the sensor (vs searching / no data).
+        is_reading = status in ("live", "no_finger", "unclear")
+
+        with hr_lock:
+            latest_sensor_status = status
+            latest_status_received = time.time()
+            if is_reading:
+                latest_hr = hr
+                latest_hr_received = time.time()
+
+        # Saved with the review (only while a set is being recorded).
+        current_recorder = recorder
+        if is_reading and current_recorder is not None:
+            current_recorder.add_heart_rate_sample(hr, clock)
+
+
+def current_heart_rate():
+    """Latest bpm, or None if there's no clean or recent reading."""
+    with hr_lock:
+        if time.time() - latest_hr_received > HR_STALE_SECONDS:
+            return None
+        return latest_hr
+
+
+def current_sensor_status():
+    """
+    off        liveHR isn't running
+    starting   liveHR just started, nothing heard yet (loading libraries)
+    searching  looking for the ESP32 over Bluetooth
+    no_data    connected, but no readings arrive (sensor wiring)
+    no_finger  connected, no finger on the sensor
+    unclear    finger on, signal not clean yet (keep still)
+    live       heart rate available
+    """
+    with hr_lock:
+        heard_recently = time.time() - latest_status_received < STATUS_STALE_SECONDS
+        reading_recently = time.time() - latest_hr_received < HR_STALE_SECONDS
+        status = latest_sensor_status
+
+    running = livehr_process is not None and livehr_process.poll() is None
+
+    if heard_recently:
+        # A reading status that has gone quiet means the link dropped.
+        if status in ("live", "no_finger", "unclear") and not reading_recently:
+            return "searching" if running else "off"
+        return status
+
+    return "starting" if running else "off"
+
 
 # --------------------------------------------------
 # MEDIAPIPE SETUP
@@ -150,7 +334,7 @@ def camera_loop():
     global in_frame, frame_check_active
     global recorder
 
-    camera = cv2.VideoCapture(0)
+    camera = cv2.VideoCapture(CAMERA_INDEX)
 
     if not camera.isOpened():
 
@@ -855,6 +1039,9 @@ def start_camera():
 
     camera_thread.start()
 
+    # Heart sensor (Bluetooth) runs for the length of the session.
+    start_livehr()
+
     return jsonify({
         "status": "starting"
     })
@@ -941,6 +1128,9 @@ def export_worker():
         if camera_thread is not None and camera_thread.is_alive():
             camera_thread.join()
 
+        # Stop the heart sensor; its files are complete once it exits.
+        stop_livehr()
+
         if recorder is None:
             raise RuntimeError("No recording was found.")
 
@@ -958,6 +1148,9 @@ def export_worker():
             result["video_path"]
         )
 
+        hr_path = result.get("hr_path")
+        hr_filename = os.path.basename(hr_path) if hr_path else None
+
         with export_lock:
 
             export_state.update({
@@ -968,6 +1161,7 @@ def export_worker():
                 ),
                 "filename": report_filename,
                 "video_filename": video_filename,
+                "hr_filename": hr_filename,
                 "error": None
             })
 
@@ -981,6 +1175,7 @@ def export_worker():
         print("\nExercise review successfully exported:")
         print(result["report_path"])
         print(result["video_path"])
+        print(hr_path or "(no heart rate readings: was liveHR.py running?)")
 
     except Exception as error:
 
@@ -1075,6 +1270,45 @@ def get_export_status():
 # SERVE HTML REPORT AND VIDEO FILES
 # --------------------------------------------------
 
+@app.route("/reports/", methods=["GET"])
+def list_reports():
+    """Simple page listing every exported review, newest first."""
+
+    reviews = sorted(
+        (
+            name for name in os.listdir(REPORTS_FOLDER)
+            if name.startswith("exercise_review_") and name.endswith(".html")
+        ),
+        reverse=True
+    )
+
+    rows = []
+    for name in reviews:
+        # exercise_review_20261124_213934.html -> 2026-11-24 21:39
+        stamp = name[len("exercise_review_"):-len(".html")]
+        try:
+            label = time.strftime(
+                "%Y-%m-%d %H:%M",
+                time.strptime(stamp, "%Y%m%d_%H%M%S")
+            )
+        except ValueError:
+            label = name
+        rows.append(f'<li><a href="/reports/{name}">{label}</a></li>')
+
+    body = "".join(rows) or "<li>No reviews yet. Finish or export a session first.</li>"
+
+    return (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+        "<title>Exercise reviews</title>"
+        "<style>body{font-family:Arial,sans-serif;max-width:600px;margin:40px auto;"
+        "padding:0 16px;color:#20364a}li{margin:10px 0;font-size:18px}"
+        "a{color:#398bc5}</style></head><body>"
+        f"<h1>Exercise reviews</h1><ul>{body}</ul>"
+        f"<p style='color:#718397'>Files are in {REPORTS_FOLDER}</p>"
+        "</body></html>"
+    )
+
+
 @app.route("/reports/<path:filename>", methods=["GET"])
 def serve_report_file(filename):
 
@@ -1122,6 +1356,8 @@ def stop_camera():
     # Manual stop discards the unfinished recording.
     if recorder is not None:
         recorder.discard()
+
+    stop_livehr()
 
     with feedback_lock:
 
@@ -1220,7 +1456,10 @@ def get_feedback():
         "left_complete": current_left_complete,
 
         "in_frame": current_in_frame,
-        "frame_check_active": current_frame_check_active
+        "frame_check_active": current_frame_check_active,
+
+        "heart_rate": current_heart_rate(),
+        "sensor_status": current_sensor_status()
 
     })
 
@@ -1257,6 +1496,12 @@ if __name__ == "__main__":
     for route in app.url_map.iter_rules():
         print(f"  {route.rule}  ->  {route.endpoint}")
 
+    print(f"\nUsing camera index {CAMERA_INDEX}")
+
+    threading.Thread(
+        target=heart_rate_listener,
+        daemon=True
+    ).start()
     print("\nServer running at http://127.0.0.1:5000\n")
 
     app.run(

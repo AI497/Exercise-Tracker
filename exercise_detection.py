@@ -257,7 +257,7 @@ class WristTracker:
 class ShoulderTracker:
 
     def __init__(self):
-        self.target_angle = 15
+        self.target_angle = 30
         self.deviation = 20
 
         self.state = "Good"

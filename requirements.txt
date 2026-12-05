@@ -1,2 +1,10 @@
 mediapipe
 opencv-python
+flask
+numpy
+imageio-ffmpeg
+# heart sensor (heartsensor/liveHR.py) and the review's heart-rate graphs
+bleak
+neurokit2
+scipy
+matplotlib
